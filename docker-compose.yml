@@ -1,0 +1,234 @@
+services:
+  user-service:
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
+    env_file:
+      - .env
+    environment:
+      USER_SERVICE_PORT: "4001"
+      APP_URL: "http://localhost:3000"
+    expose:
+      - "4001"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - rvas-network
+
+  visitor-service:
+    build:
+      context: .
+      dockerfile: visitor-service/Dockerfile
+    env_file:
+      - .env
+    environment:
+      VISITOR_SERVICE_PORT: "4002"
+    expose:
+      - "4002"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - rvas-network
+
+  access-service:
+    build:
+      context: .
+      dockerfile: access-service/Dockerfile
+    env_file:
+      - .env
+    environment:
+      ACCESS_SERVICE_PORT: "4003"
+      VISITOR_SERVICE_URL: "http://visitor-service:4002"
+    depends_on:
+      visitor-service:
+        condition: service_healthy
+    expose:
+      - "4003"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - rvas-network
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    env_file:
+      - .env
+    environment:
+      GATEWAY_PORT: "8080"
+      USER_SERVICE_URL: "http://user-service:4001"
+      VISITOR_SERVICE_URL: "http://visitor-service:4002"
+      ACCESS_SERVICE_URL: "http://access-service:4003"
+      SOC_SERVICE_URL: "http://soc-service:4004"
+    depends_on:
+      user-service:
+        condition: service_healthy
+      visitor-service:
+        condition: service_healthy
+      access-service:
+        condition: service_healthy
+      soc-service:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - rvas-network
+
+  neo4j:
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: "${NEO4J_USERNAME:-neo4j}/${NEO4J_PASSWORD:-change-this-neo4j-password-123}"
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4j-data:/data
+      - neo4j-logs:/logs
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u $${NEO4J_AUTH%/*} -p $${NEO4J_AUTH#*/} 'RETURN 1' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - rvas-network
+
+  soc-service:
+    build:
+      context: .
+      dockerfile: soc-service/Dockerfile
+    environment:
+      SOC_SERVICE_PORT: "4004"
+      SOC_LOG_DIR: /app/data
+      SUPABASE_DB_URL: "${SUPABASE_DB_URL}"
+      NEO4J_URI: "bolt://neo4j:7687"
+      NEO4J_USERNAME: "${NEO4J_USERNAME:-neo4j}"
+      NEO4J_PASSWORD: "${NEO4J_PASSWORD:-change-this-neo4j-password-123}"
+      OLLAMA_ENABLED: "${OLLAMA_ENABLED:-true}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.2:3b}"
+      OLLAMA_TIMEOUT_MS: "${OLLAMA_TIMEOUT_MS:-60000}"
+      SERVICE_HEALTH_URLS: "user-service=http://user-service:4001/health,visitor-service=http://visitor-service:4002/health,access-service=http://access-service:4003/health,api-gateway=http://gateway:8080/health"
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    expose:
+      - "4004"
+    volumes:
+      - soc-data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4004/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - rvas-network
+
+  web:
+    build:
+      context: .
+      dockerfile: app/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: "http://localhost:8080"
+    environment:
+      NEXT_PUBLIC_API_URL: "http://localhost:8080"
+      NEXT_TELEMETRY_DISABLED: "1"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - rvas-network
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+    networks:
+      - rvas-network
+
+networks:
+  rvas-network:
+    # Use a dedicated network that Compose owns. This avoids attaching the
+    # gateway to a stale network manually and keeps service DNS stable after
+    # container recreation. Existing networks/volumes are not deleted.
+    name: rvas-project2-network
+
+volumes:
+  neo4j-data:
+  neo4j-logs:
+  soc-data:

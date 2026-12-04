@@ -1,0 +1,8 @@
+{
+  "name": "rvas-soc-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Phase 2 SOC event collection, detection, Neo4j knowledge graph and graph-grounded RAG for RVAS",
+  "scripts": { "start": "node src/server.js", "test": "node --test", "populate:demo": "node src/populate-demo.js", "sync:supabase": "node src/sync-supabase.js", "migrate:real-users": "node src/migrate-demo-users.js" },
+  "dependencies": { "dotenv": "^16.5.0", "express": "^5.1.0", "neo4j-driver": "^5.28.1", "pg": "^8.16.0" }
+}

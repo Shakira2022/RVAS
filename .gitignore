@@ -1,0 +1,69 @@
+.env
+.env.*
+!.env.example
+node_modules/
+**/node_modules/
+**/dist/
+**/.next/
+**/data/
+*.log
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+credentials.json
+secrets.json
+
+# Dependencies
+node_modules/
+.venv/
+venv/
+__pycache__/
+
+# Build files
+.next/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Database files and volumes
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
+neo4j-data/
+neo4j-logs/
+postgres-data/
+
+# Logs
+*.log
+logs/
+
+# Local models
+*.gguf
+*.safetensors
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Temporary project files
+docx_text_check/
+output/
+
+# Database exports
+*.dump
+*.backup
+*.csv
+
+# Local environment files
+.env
+.env.*
+!.env.example
+!.env.template
